@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: crowdmix-pg
+    environment:
+      POSTGRES_DB: crowdmix
+      POSTGRES_USER: crowdmix
+      POSTGRES_PASSWORD: crowdmix
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

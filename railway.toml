@@ -1,0 +1,23 @@
+[build]
+builder = "DOCKERFILE"
+
+[[services]]
+name = "api"
+source = "apps/api"
+
+[[services]]
+name = "admin"
+source = "apps/admin"
+
+[[services]]
+name = "spectator"
+source = "apps/spectator"
+
+[[services]]
+name = "output"
+source = "apps/output"
+
+[[volumes]]
+name = "stems-storage"
+mount_path = "/uploads"
+service = "api"
