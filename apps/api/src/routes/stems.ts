@@ -12,14 +12,13 @@ import { computePeaks, detectBpm, getDuration, trimAudio } from '../lib/audio.js
 
 const router = Router();
 
+// Multer évalue destination/filename AVANT le parsing complet de req.body
+// → on upload toujours dans _tmp puis on déplace dans le handler après validation.
+const TMP_DIR = path.join(config.uploadDir, '_tmp');
+fs.mkdirSync(TMP_DIR, { recursive: true });
+
 const storage = multer.diskStorage({
-  destination: (req, _file, cb) => {
-    const sessionId = (req.body.sessionId as string | undefined) ?? 'misc';
-    const category = (req.body.category as string | undefined) ?? 'misc';
-    const dir = path.join(config.uploadDir, sessionId, category);
-    fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
+  destination: (_req, _file, cb) => cb(null, TMP_DIR),
   filename: (_req, file, cb) => {
     const safe = file.originalname.replace(/[^A-Za-z0-9_.-]/g, '_');
     cb(null, `${Date.now()}_${safe}`);
@@ -52,10 +51,21 @@ router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
   }
   const { sessionId, category, name } = parsed.data;
 
-  // Probe duration + BPM (best-effort, async but awaited)
+  // Move tmp upload into its final session/category folder
+  const finalDir = path.join(config.uploadDir, sessionId, category);
+  fs.mkdirSync(finalDir, { recursive: true });
+  const finalPath = path.join(finalDir, req.file.filename);
+  try {
+    fs.renameSync(req.file.path, finalPath);
+  } catch (err) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(500).json({ error: `Move failed: ${(err as Error).message}` });
+  }
+
+  // Probe duration + BPM (best-effort)
   const [duration, bpm] = await Promise.all([
-    getDuration(req.file.path),
-    detectBpm(req.file.path),
+    getDuration(finalPath),
+    detectBpm(finalPath),
   ]);
 
   const [row] = await db
@@ -65,7 +75,7 @@ router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
       category,
       name: name ?? req.file.originalname,
       filename: req.file.filename,
-      filepath: req.file.path,
+      filepath: finalPath,
       duration,
       bpm,
     })
